@@ -21,3 +21,49 @@
 @media(max-width:640px){.ap-row{grid-template-columns:1fr 1fr}.ap-row label:nth-child(2){grid-column:1/-1;grid-row:2}.ap-row .ap-remove{justify-self:start}.ap-report{padding:0 8px}.ap-table{min-width:540px}}
 @media print{.ap-report{padding:0;margin:10px 0;break-inside:auto}.ap-report h3{break-after:avoid}.ap-table-wrap{overflow:visible!important}.ap-table{min-width:0!important;width:100%;font-size:8.5pt;table-layout:auto}.ap-table thead{display:table-header-group}.ap-table tr{break-inside:avoid;page-break-inside:avoid}.ap-table th,.ap-table td{padding:4px 5px;color:#12213F!important;border-bottom:1px solid #d5deea}.ap-table th{background:#eaf2fa!important;print-color-adjust:exact}}
 @media print{.recommended-summary:has(.ap-report){display:block!important;break-inside:auto!important}.ap-report .ap-table{break-inside:auto}.ap-report .ap-table tbody{break-inside:auto}}
+
+/* Visualização rápida: só o conteúdo rola; o rodapé permanece acessível. */
+@media screen {
+  #modal-equip-view > .modal {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: min(90vh, calc(100vh - 40px));
+    max-height: min(90dvh, calc(100dvh - 40px));
+  }
+  #modal-equip-view #equip-view-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  #modal-equip-view .qv-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  #modal-equip-view .qv-section {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  #modal-equip-view > .modal > .modal-footer {
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    position: relative;
+  }
+}
+@media screen and (max-width: 640px) {
+  #modal-equip-view { padding: 12px; }
+  #modal-equip-view > .modal {
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+  }
+  #modal-equip-view > .modal > .modal-footer {
+    padding: 12px 16px;
+  }
+  #modal-equip-view > .modal > .modal-footer .btn {
+    flex: 1 1 auto;
+    white-space: normal;
+  }
+}
