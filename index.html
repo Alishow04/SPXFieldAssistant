@@ -2417,6 +2417,7 @@
       </button>
     </div>
   </div>
+  <section id="equip-visit-context" class="visit-context" aria-label="Dados da visita" hidden></section>
   <div class="stats-row" id="equip-stats" style="display:none">
     <div class="stat-card">
       <div class="stat-val" id="stat-total">0</div>
@@ -2939,6 +2940,11 @@
             <option value="pedido">Pedido realizado</option>
             <option value="encerrada">Encerrada</option>
           </select>
+        </div>
+        <div class="form-group span2">
+          <label for="v-ecs">ECS vinculado (opcional)</label>
+          <input id="v-ecs" maxlength="60" placeholder="Ex.: ECS-AK-26-1234">
+          <label class="visit-ecs-toggle" for="v-sem-ecs"><input id="v-sem-ecs" type="checkbox" onchange="updateVisitEcsField()"> Sem ECS previsto para esta visita</label>
         </div>
         <div class="form-group span2"><label>Observações gerais</label><textarea id="v-obs" placeholder="Anotações sobre a visita..."></textarea></div>
       </div>
@@ -4545,6 +4551,22 @@ function updateNavCounts() {
 // =====================
 // VISITS
 // =====================
+function updateVisitEcsField() {
+  const input = document.getElementById('v-ecs');
+  input.disabled = document.getElementById('v-sem-ecs').checked;
+}
+
+function visitEcsText(v) {
+  const ecs = String(v?.ecs ?? '').trim();
+  return ecs || (v?.semEcs === true ? 'Sem ECS previsto' : 'Não informado');
+}
+
+function visitOptionLabel(v) {
+  const location = [v.cidade, v.estado].filter(Boolean).join('/');
+  const ecs = String(v.ecs ?? '').trim();
+  return [v.cliente || 'Cliente sem nome', location, formatDate(v.data), ecs].filter(Boolean).join(' — ');
+}
+
 function openVisitModal(id = null) {
   // Técnico só pode editar visitas que criou
   if (id) {
@@ -4564,6 +4586,9 @@ function openVisitModal(id = null) {
   document.getElementById('v-estado').value = v?.estado || 'SP';
   document.getElementById('v-tec-planta').value = v?.tecPlanta || '';
   document.getElementById('v-tec-fiedler').value = v?.tecFiedler || '';
+  document.getElementById('v-ecs').value = v?.ecs || '';
+  document.getElementById('v-sem-ecs').checked = !String(v?.ecs ?? '').trim() && v?.semEcs === true;
+  updateVisitEcsField();
   document.getElementById('v-obs').value = v?.obs || '';
   const statusEl = document.getElementById('v-status');
   if (statusEl) statusEl.value = v?.status || 'aberta';
@@ -4587,6 +4612,7 @@ const user    = window.currentUser;
   const now = Date.now();
 
   const data = {
+    ...oldVisit,
     id: editingVisitId || uid(),
     cliente,
     cnpj: document.getElementById('v-cnpj').value.trim(),
@@ -4595,6 +4621,8 @@ const user    = window.currentUser;
     estado: document.getElementById('v-estado').value,
     tecPlanta: document.getElementById('v-tec-planta').value.trim(),
     tecFiedler,
+    ecs: document.getElementById('v-sem-ecs').checked ? '' : document.getElementById('v-ecs').value.trim().toUpperCase(),
+    semEcs: document.getElementById('v-sem-ecs').checked,
     obs: document.getElementById('v-obs').value.trim(),
     status: document.getElementById('v-status')?.value || 'aberta',
 
@@ -4620,6 +4648,7 @@ const user    = window.currentUser;
   saveSingle(_COL_VISITS, data);
   closeModal('modal-visit', true);
   renderVisits();
+  if (currentVisitId === data.id && document.getElementById('page-equipamentos')?.classList.contains('active')) renderEquipPage();
 }
 
 function deleteVisit(id) {
@@ -4757,7 +4786,7 @@ function renderVisits() {
       <div class="visit-card-icon" style="width:40px;height:40px;border-radius:8px;background:var(--accent-dim);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:18px">📋</div>
       <div class="visit-info">
         <div class="visit-client">${v.cliente}</div>
-        <div class="visit-meta">${v.cidade}${v.estado?' — '+v.estado:''} &nbsp;·&nbsp; ${formatDate(v.data)} &nbsp;·&nbsp; Tec. Fiedler: ${v.tecFiedler}</div>
+        <div class="visit-meta">${escapeHtml(v.cidade)}${v.estado?' — '+escapeHtml(v.estado):''} &nbsp;·&nbsp; ${escapeHtml(formatDate(v.data))} &nbsp;·&nbsp; Tec. Fiedler: ${escapeHtml(v.tecFiedler)}${String(v.ecs ?? '').trim() ? ` &nbsp;·&nbsp; ${escapeHtml(v.ecs)}` : ''}</div>
         <div class="visit-audit">
           ${v.criadoEm
             ? `<span>Criado em <strong>${formatDateTime(v.criadoEm)}</strong>${v.criadoPorNome || v.criadoPorEmail ? ` por <strong>${escapeHtml(v.criadoPorNome || v.criadoPorEmail)}</strong>` : ''}</span>`
@@ -4799,30 +4828,65 @@ function renderEquipPage() {
   const sel = document.getElementById('visit-selector');
   const old = sel.value;
   sel.innerHTML = '<option value="">-- Selecionar visita --</option>' +
-    visits.map(v => `<option value="${v.id}">${v.cliente} (${formatDate(v.data)})</option>`).join('');
-  if (currentVisitId) {
+    visits.map(v => `<option value="${escapeHtml(v.id)}">${escapeHtml(visitOptionLabel(v))}</option>`).join('');
+  if (currentVisitId && visits.some(v => v.id === currentVisitId)) {
     sel.value = currentVisitId;
     selectVisit(currentVisitId);
   } else if (old && visits.find(v=>v.id===old)) {
     sel.value = old;
     selectVisit(old);
+  } else {
+    sel.value = '';
+    selectVisit('');
   }
 }
 
+function renderVisitHeader(v) {
+  const container = document.getElementById('equip-visit-context');
+  if (!container) return;
+  container.hidden = !v;
+  if (!v) { container.innerHTML = ''; return; }
+  const field = (label, value, extra = '') => `<div class="vc-field ${extra}"><dt>${label}</dt><dd>${escapeHtml(String(value ?? '').trim() || 'Não informado')}</dd></div>`;
+  const status = VISIT_STATUS_OPTIONS.find(o => o.value === v.status)?.value || 'aberta';
+  const location = [v.cidade, v.estado].filter(Boolean).join('/');
+  const auditLine = (label, time, name) => time ? `<span>${label} <strong>${escapeHtml(formatDateTime(time))}</strong>${name ? ' por ' + escapeHtml(name) : ''}</span>` : '';
+  const audit = auditLine('Criado em', v.criadoEm, v.criadoPorNome || v.criadoPorEmail) + auditLine('Alterado em', v.alteradoEm, v.alteradoPorNome || v.alteradoPorEmail);
+  container.innerHTML = `
+    <div class="vc-heading">
+      <div class="vc-ident"><div class="vc-label">Cliente / visita PLA</div><h2>${escapeHtml(v.cliente || 'Cliente sem nome')}</h2></div>
+      <div class="vc-actions"><span class="visit-status-badge vs-${status}">${escapeHtml(visitStatusLabel(status))}</span>
+      ${canEditVisit(v) ? '<button type="button" class="btn btn-ghost btn-sm" id="vc-edit-visit">Editar visita</button>' : ''}</div>
+    </div>
+    <dl class="vc-grid">
+      ${field('CNPJ', v.cnpj)}
+      ${field('Cidade / Estado', location)}
+      ${field('Data da visita', v.data ? formatDate(v.data) : '')}
+      ${field('ECS', visitEcsText(v), 'vc-ecs')}
+      ${field('Técnico da planta', v.tecPlanta)}
+      ${field('Técnico Fiedler', v.tecFiedler)}
+    </dl>
+    <div class="vc-observation"><div class="vc-label">Observações gerais</div><div class="vc-note">${escapeHtml(v.obs || 'Sem observações registradas')}</div></div>
+    ${audit ? `<div class="vc-audit">${audit}</div>` : ''}`;
+  const edit = document.getElementById('vc-edit-visit');
+  if (edit) edit.onclick = () => openVisitModal(v.id);
+}
+
 function selectVisit(id) {
-  currentVisitId = id;
+  const visit = visits.find(v => v.id === id);
+  currentVisitId = visit ? id : '';
+  const subtitle = document.getElementById('equip-page-sub');
+  renderVisitHeader(visit);
+  subtitle.hidden = !!visit;
   const addBtn = document.getElementById('btn-add-equip');
   const stats = document.getElementById('equip-stats');
   const searchBar = document.getElementById('equip-search-bar');
-  if (!id) {
+  if (!visit) {
     addBtn.style.display = 'none'; stats.style.display = 'none';
     if (searchBar) searchBar.style.display = 'none';
     document.getElementById('equip-page-sub').textContent = 'Selecione uma visita para ver os equipamentos';
     document.getElementById('equip-container').innerHTML = `<div class="empty"><div class="empty-icon">⚙️</div><div class="empty-title">Selecione uma visita</div></div>`;
     return;
   }
-  const visit = visits.find(v => v.id === id);
-  document.getElementById('equip-page-sub').textContent = `${visit.cliente} — ${visit.cidade}/${visit.estado} — ${formatDate(visit.data)}`;
   addBtn.style.display = 'inline-flex'; stats.style.display = 'grid';
   if (searchBar) searchBar.style.display = 'block';
   // Resetar busca ao trocar de visita
@@ -7429,8 +7493,8 @@ function renderGlobalResults(query) {
 
   // Visitas que batem
   const visitMatches = visits.filter(v =>
-    [v.cliente, v.cidade, v.tecFiedler, v.cnpj].some(f =>
-      f && f.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').includes(q)
+    [v.cliente, v.cidade, v.tecFiedler, v.cnpj, v.ecs].some(f =>
+      f && String(f).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').includes(q)
     )
   ).slice(0, 4);
 
@@ -7459,7 +7523,7 @@ function renderGlobalResults(query) {
         <div class="gs-item-icon">📋</div>
         <div class="gs-item-main">
           <div class="gs-item-title">${escapeHtml(v.cliente)}</div>
-          <div class="gs-item-sub">${escapeHtml(v.cidade || '')}${v.estado ? '/' + v.estado : ''} · ${formatDate(v.data)}</div>
+          <div class="gs-item-sub">${escapeHtml(v.cidade || '')}${v.estado ? '/' + escapeHtml(v.estado) : ''} · ${escapeHtml(formatDate(v.data))}${String(v.ecs ?? '').trim() ? ' · ' + escapeHtml(v.ecs) : ''}</div>
         </div>
         <div class="gs-item-meta">
           <span class="gs-item-badge">${qtd} equip.</span>
