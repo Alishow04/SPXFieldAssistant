@@ -1635,6 +1635,10 @@
     "cod_fai": "90972",
     "descricao": "ANEL DE RETENCAO DIN 472 DHO-100 P/ BOMBA TLP (CNG127321)"
   },
+  "CNG127336": {
+    "cod_fai": "76904",
+    "descricao": "KIT ANEL O-RING FKM P/ BOMBA TLP/MDL/HL 0100/0140 (CNG127336)"
+  },
   "CNG127337": {
     "cod_fai": "72776",
     "descricao": "KIT ANEL O-RING EPDM P/ BOMBA TLP/MDL/HL 0100/0140 (CNG127337)"
@@ -4486,10 +4490,6 @@
   "HCIBRK610720": {
     "cod_fai": "90824",
     "descricao": "JUNTA BORRACHA TAMPA TANQUE HCIBRK610720"
-  },
-  "HL0100": {
-    "cod_fai": "76904",
-    "descricao": "KIT ANEL O-RING FKM P/ BOMBA TLP/MDL/HL 0100/0140 (CNG127336)"
   },
   "J036446": {
     "cod_fai": "75470",
