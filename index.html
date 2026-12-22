@@ -5913,7 +5913,7 @@ async function loadRepairPartsLookup() {
 
     if (Array.isArray(data)) {
       data.forEach(item => {
-        const key = normalizeRepairLookupCode(item.cod_spx || item.codigo || item.code);
+        const key = exactRepairCatalogCode(item.cod_spx || item.codigo || item.code);
         if (key) {
           repairPartsLookup[key] = {
             cod_fai: item.cod_fai || '',
@@ -5923,7 +5923,7 @@ async function loadRepairPartsLookup() {
       });
     } else {
       Object.entries(data || {}).forEach(([code, item]) => {
-        const key = normalizeRepairLookupCode(code);
+        const key = exactRepairCatalogCode(code);
         if (key) {
           repairPartsLookup[key] = {
             cod_fai: item?.cod_fai || '',
@@ -5962,14 +5962,42 @@ function normalizeRepairLookupCode(code) {
   return embedded ? embedded[0] : '';
 }
 
+// O catálogo de peças mantém o PN literal: zeros à esquerda, +, hífens e demais sinais.
+function exactRepairCatalogCode(code) {
+  return String(code ?? '').trim().toUpperCase();
+}
+
+function catalogHasRepairCode(code) {
+  return Object.prototype.hasOwnProperty.call(repairPartsLookup, code);
+}
+
 function lookupRepairPart(code) {
-  const key = normalizeRepairLookupCode(code);
-  if (!key) return null;
-  return repairPartsLookup[key] || null;
+  const key = normalizeRepairCode(code);
+  return key && catalogHasRepairCode(key) ? repairPartsLookup[key] : null;
 }
 
 function normalizeRepairCode(code) {
-  return normalizeRepairLookupCode(code);
+  const raw = exactRepairCatalogCode(code);
+  if (!raw || raw === 'CONSULTAR') return '';
+  if (catalogHasRepairCode(raw)) return raw;
+  if (/^(?:H|J|L|JK|CNG|DKA)\s*-\s*\d{4,}$/.test(raw)) return normalizeRepairLookupCode(raw);
+  // Um PN literal não deve cair em uma normalização que remova o sufixo '+'.
+  if (/^[A-Z0-9][A-Z0-9.+/_-]*$/.test(raw)) {
+    if (/^(?:[A-Z]+[A-Z0-9]*\d{4,}[A-Z0-9]*\+?|\d{5,12}\+)$/.test(raw)) return raw;
+    return '';
+  }
+  // Cadastro legado em formato "FAI - descrição (PN)": somente um PN confirmado e FAI compatível.
+  const prefix = raw.match(/^(\d+)\s*-/);
+  const matches = [...raw.matchAll(/\(([A-Z0-9][A-Z0-9.+/_-]*)\)/g)]
+    .map(m => m[1]).filter(pn => catalogHasRepairCode(pn) &&
+      (!prefix || String(repairPartsLookup[pn].cod_fai) === prefix[1]));
+  const unique = [...new Set(matches)];
+  if (unique.length === 1) return unique[0];
+  if (unique.length > 1 || prefix) return '';
+  const labeled = raw.match(/^(?:PN|P[.]?N[.]?|C[ÓO]D[.]?)\s*:?\s*([A-Z0-9.+/_-]+)$/);
+  if (labeled) return normalizeRepairCode(labeled[1]);
+  if (/^(?:H|J|L|JK|CNG|DKA)\s*-?\s*\d{4,}$/.test(raw)) return normalizeRepairLookupCode(raw);
+  return '';
 }
 
 // =====================
@@ -6030,7 +6058,7 @@ function ruleGroupForTipo(tipo) {
 }
 
 function _sugKey(visitId, codigo, tipo) {
-  const safeCode = String(codigo).replace(/[^A-Z0-9]/gi, '');
+  const safeCode = encodeURIComponent(String(codigo));
   const safeTipo = String(tipo).replace(/\s+/g, '_').replace(/[^A-Za-z0-9_]/g, '');
   return `sfa_sug__${visitId}__${safeTipo}__${safeCode}`;
 }
