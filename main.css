@@ -2160,3 +2160,33 @@ body.login-active .main{
 @media (max-width:1180px){.seeker-grid-detailed{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:860px){.seeker-grid-detailed{grid-template-columns:repeat(2,minmax(0,1fr))}.seeker-card-topline{flex-direction:column}.seeker-badges{justify-content:flex-start}}
 @media (max-width:560px){.seeker-grid-detailed{grid-template-columns:1fr}}
+
+/* Cabeçalho contextual da visita em Equipamentos */
+#equip-page-sub[hidden], #equip-visit-context[hidden] { display: none !important; }
+.visit-context {
+  background: var(--bg2); border: 1px solid var(--border); border-radius: 14px;
+  padding: 18px 22px; margin-bottom: 20px; min-width: 0;
+}
+.vc-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+.vc-ident { flex:1 1 240px; min-width:0; }
+.vc-label, .vc-field dt { color:var(--text2); font-size:11px; font-weight:600; letter-spacing:.025em; }
+.vc-ident h2 { font-family:var(--font-head); font-size:20px; font-weight:800; color:var(--text); margin:3px 0 0; overflow-wrap:anywhere; }
+.vc-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.vc-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(158px,1fr)); gap:12px 20px; margin:16px 0 0; padding:14px 0 0; border-top:1px solid var(--border); }
+.vc-field { min-width:0; }
+.vc-field dd { margin:4px 0 0; font-size:13px; line-height:1.4; font-weight:600; color:var(--text); overflow-wrap:anywhere; }
+.vc-ecs dd { color:var(--accent); font-family:var(--font-mono); }
+.vc-observation { margin-top:14px; padding-top:12px; border-top:1px solid var(--border); }
+.vc-note { color:var(--text); font-size:13px; margin-top:4px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+.vc-audit { display:flex; gap:6px 16px; flex-wrap:wrap; color:var(--text3); font-size:11px; margin-top:12px; overflow-wrap:anywhere; }
+.visit-ecs-toggle { display:flex !important; align-items:center; gap:7px; font-size:12px; font-weight:400 !important; margin-top:7px; cursor:pointer; }
+#modal-visit #v-sem-ecs { width:16px; height:16px; margin:0; padding:0; accent-color:var(--accent); flex-shrink:0; }
+#modal-visit #v-ecs:disabled { opacity:.55; cursor:not-allowed; }
+@media (max-width:640px) {
+  .visit-context { padding:14px; margin-bottom:16px; }
+  .vc-ident h2 { font-size:17px; }
+  .vc-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .vc-actions { width:100%; justify-content:space-between; }
+  .vc-field dd { font-size:12px; }
+}
+@media (max-width:340px) { .vc-grid { grid-template-columns:minmax(0,1fr); } }
