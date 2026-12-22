@@ -1,0 +1,67 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const html = fs.readFileSync(process.env.SFA_TEST_INDEX || 'index.html','utf8');
+const source = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].find(m=>m[1].includes('function saveVisit()'))[1];
+function app() {
+  const elements = new Map();
+  const el = id => {
+    if (!elements.has(id)) elements.set(id,{value:'',checked:false,style:{},dataset:{},innerHTML:'',classList:{add(){},remove(){},contains(){return false}},setAttribute(){},querySelector(){return null},appendChild(){},remove(){},click(){}});
+    return elements.get(id);
+  };
+  const writes=[];
+  const globals={console,document:{getElementById:el,querySelectorAll:()=>[],addEventListener(){},createElement:()=>el('link'),body:el('body')},addEventListener(){},setTimeout(){},clearTimeout(){},localStorage:{getItem:()=>null,setItem(){}},navigator:{},fsSave:async(col,item)=>writes.push({col,item}),currentRole:'superadmin',currentUser:{uid:'ak'},currentUserProfile:{nome:'Alison'}};
+  globals.window=globals;
+  const c=vm.createContext(globals);
+  vm.runInContext(source,c);
+  const run=code=>vm.runInContext(code,c);
+  run("toast=()=>{};closeModal=()=>{};renderVisits=()=>{};renderEquips=()=>{};visits=[];equipments=[];");
+  return {el,run,writes,globals};
+}
+test('visit header: all stored fields, legacy ECS and escape HTML, permissions',()=>{
+  const {run,el,globals}=app();
+  run("visits=[{id:'v',cliente:'Cliente <teste>',cnpj:'12.345.678/0001-90',cidade:'Blumenau',estado:'SC',data:'2026-12-22',tecPlanta:'João',tecFiedler:'Alison',status:'pedido',obs:'<b>anotação</b>',criadoEm:1760000000000,criadoPorNome:'Alison',criadoPorUid:'owner'}]");
+  run("selectVisit('v')");
+  const header=el('equip-visit-context');
+  assert.equal(header.hidden,false);
+  for(const value of ['Cliente &lt;teste&gt;','12.345.678/0001-90','Blumenau/SC','22/12/2026','João','Alison','Pedido realizado','&lt;b&gt;anotação&lt;/b&gt;','Não informado','Criado em','Editar visita']) assert.ok(header.innerHTML.includes(value),value);
+  assert.equal(el('equip-page-sub').hidden,true);
+  globals.currentRole='tecnico';
+  run("renderVisitHeader(visits[0])");
+  assert.doesNotMatch(header.innerHTML,/Editar visita/);
+  assert.equal(run("visitEcsText({semEcs:true})"),'Sem ECS previsto');
+  assert.equal(run("visitEcsText({ecs:'ECS-AK-26-1234'})"),'ECS-AK-26-1234');
+  run("selectVisit('missing')");
+  assert.equal(header.hidden,true);
+  assert.equal(header.innerHTML,'');
+  assert.equal(el('equip-page-sub').hidden,false);
+});
+test('visit form: optional ECS, explicit no ECS, reopening, preserving original fields and audit',()=>{
+  const {run,el,writes}=app();
+  run("visits=[{id:'v',cliente:'Cliente',tecFiedler:'Alison',criadoEm:123,criadoPorUid:'ak',custom:'keep'}];openVisitModal('v')");
+  assert.equal(el('v-ecs').value,'');
+  assert.equal(el('v-sem-ecs').checked,false);
+  el('v-ecs').value=' ecs-ak-26-1234 ';
+  run('saveVisit()');
+  assert.equal(writes[0].col,'spx_visits');
+  assert.equal(writes[0].item.ecs,'ECS-AK-26-1234');
+  assert.equal(writes[0].item.semEcs,false);
+  assert.equal(writes[0].item.criadoEm,123);
+  assert.equal(writes[0].item.custom,'keep');
+  run("openVisitModal('v')");
+  assert.equal(el('v-ecs').value,'ECS-AK-26-1234');
+  el('v-sem-ecs').checked=true;
+  run('updateVisitEcsField();saveVisit()');
+  assert.equal(el('v-ecs').disabled,true);
+  assert.equal(writes[1].item.ecs,'');
+  assert.equal(writes[1].item.semEcs,true);
+  run('openVisitModal()');
+  assert.equal(el('v-ecs').disabled,false);
+  assert.equal(el('v-sem-ecs').checked,false);
+  el('v-cliente').value='Outro';
+  el('v-tec-fiedler').value='Alison';
+  run('saveVisit()');
+  assert.equal(writes[2].item.ecs,'');
+  assert.equal(writes[2].item.semEcs,false);
+});

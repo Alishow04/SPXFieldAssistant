@@ -1,0 +1,43 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const parts = require('../additional-parts');
+const html = fs.readFileSync(process.env.SFA_TEST_INDEX || 'index.html','utf8');
+const source = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].find(m=>m[1].includes('function saveEquip()'))[1];
+test('real application functions: Firestore payload, legacy repair and additional report/CSV consolidation', async()=>{
+  const elements = new Map();
+  const el = id => {
+    if (!elements.has(id)) elements.set(id,{value:'',dataset:{},style:{},innerHTML:'',classList:{add(){},remove(){},contains(){return false}},setAttribute(){},querySelector(){return null},appendChild(){},remove(){},click(){}});
+    return elements.get(id);
+  };
+  let saved, csv;
+  const globals = {console, SfaAdditionalParts:{...parts, resetEditor(){},collectEditor(){return [parts.normalize({codigo:'001234',descricao:'O-ring',qtd:2,categoria:'Sanitária'})]}}, document:{getElementById:el,querySelectorAll:()=>[],addEventListener(){},createElement:()=>el('link'),body:el('body')}, addEventListener(){}, setTimeout(){}, clearTimeout(){}, localStorage:{getItem:()=>null,setItem(){}}, navigator:{}, Blob, URL:{createObjectURL(b){csv=b;return 'blob:test'},revokeObjectURL(){}}, fsSave:async(col,item)=>{saved={col,item};}, Chart:class{destroy(){}}};
+  globals.window=globals; const c=vm.createContext(globals);
+  vm.runInContext(source,c);
+  const run=code=>vm.runInContext(code,c);
+  parts.setCatalog({'001234':{cod_fai:'7788',descricao:'O-ring EPDM'}});
+  run("currentVisitId='v'; visits=[{id:'v',cliente:'Teste',cidade:'Blumenau',estado:'SC',data:'2026-12-22'}]; equipments=[]; toast=()=>{}; closeModal=()=>{};");
+  for(const [id,value] of Object.entries({'e-familia':'APV','e-tipo':'Válvula','e-pn':'H208999','e-qtd':'3','e-kit':'H123456'})) el(id).value=value;
+  await run('saveEquip()');
+  assert.equal(saved.col,'spx_equips'); assert.equal(saved.item.kit,'H123456');
+  assert.equal(saved.item.pecasRecomendadas[0].cod_fai,'7788');
+  globals.savedItem=saved.item;
+  run("equipments=[savedItem,{id:'legacy',visitId:'v',tipo:'Válvula',qtd:1,kit:'H123456'}]");
+  assert.equal(run('buildRecommendedParts(equipments).valvulas[0].qtd'),4);
+  assert.equal(run('buildRecommendedParts(equipments).adicionais[0].qtd'),6);
+  assert.equal(run("calcularQtdPecasSugeridas(equipments,'v').find(p=>p.label==='Peças adicionais').value"),6);
+  assert.match(run('renderRecommendedParts(equipments)'),/Consolidado — peças adicionais/);
+  assert.match(run('renderRecommendedParts(equipments)'),/H123456/);
+  run("renderReport('v')");
+  assert.match(el('report-container').innerHTML,/Peças recomendadas adicionais por equipamento/);
+  assert.match(el('report-container').innerHTML,/001234/);
+  run('exportCSV()');
+  const exported=await csv.text();
+  assert.match(exported,/001234;7788;O-ring;Sanitária;2;3;6/);
+  assert.match(exported,/Consolidado — peças adicionais/);
+  assert.match(exported,/H123456/);
+  // With legacy records the additional table disappears entirely.
+  run("equipments=[equipments[1]];renderReport('v')");
+  assert.doesNotMatch(el('report-container').innerHTML,/Consolidado — peças adicionais/);
+});

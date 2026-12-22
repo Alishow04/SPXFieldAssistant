@@ -15,6 +15,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@300;400;500;600;700;800&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
 
 <link rel="stylesheet" href="main.css">
+<link rel="stylesheet" href="additional-parts.css">
 <link rel="stylesheet" href="fd-print.css">
 
 <style>
@@ -2416,6 +2417,7 @@
       </button>
     </div>
   </div>
+  <section id="equip-visit-context" class="visit-context" aria-label="Dados da visita" hidden></section>
   <div class="stats-row" id="equip-stats" style="display:none">
     <div class="stat-card">
       <div class="stat-val" id="stat-total">0</div>
@@ -2939,6 +2941,11 @@
             <option value="encerrada">Encerrada</option>
           </select>
         </div>
+        <div class="form-group span2">
+          <label for="v-ecs">ECS vinculado (opcional)</label>
+          <input id="v-ecs" maxlength="60" placeholder="Ex.: ECS-AK-26-1234">
+          <label class="visit-ecs-toggle" for="v-sem-ecs"><input id="v-sem-ecs" type="checkbox" onchange="updateVisitEcsField()"> Sem ECS previsto para esta visita</label>
+        </div>
         <div class="form-group span2"><label>Observações gerais</label><textarea id="v-obs" placeholder="Anotações sobre a visita..."></textarea></div>
       </div>
     </div>
@@ -3133,6 +3140,19 @@
           <div class="form-group" id="field-kit-adaptador"><label>Kit Adaptador</label><input id="e-kit-adaptador" placeholder="Automático ou manual"></div>
           <div class="form-group span3"><label>Observações</label><input id="e-obs" placeholder="Defeitos, condições especiais..."></div>
         </div>
+        <details id="additional-parts-editor">
+          <summary>Peças recomendadas adicionais</summary>
+          <p class="ap-note">Informe a quantidade por unidade de equipamento. O total considera a quantidade cadastrada acima. Não repita peças já informadas nos campos de kits.</p>
+          <div id="additional-parts-rows"></div>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="try { SfaAdditionalParts.addRow(); } catch(e) { toast(e.message, 'error'); }">+ Adicionar peça</button>
+          <div class="ap-import">
+            <label for="additional-parts-import">Importar lista da SPX</label>
+            <p class="ap-note">Cole do Excel ou informe uma peça por linha: código; descrição; quantidade; categoria (opcional).</p>
+            <textarea id="additional-parts-import" placeholder="001234; O-ring EPDM; 2; Parte sanitária" oninput="document.getElementById('additional-parts-preview').replaceChildren()"></textarea>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="SfaAdditionalParts.previewImport()">Visualizar importação</button>
+            <div id="additional-parts-preview"></div>
+          </div>
+        </details>
       </div>
 
     </div>
@@ -3229,6 +3249,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="additional-parts.js"></script>
 
 <script>
 // =====================
@@ -4149,7 +4170,7 @@ function renderDashboardParts(eq) {
   if (!el) return;
 
   const parts = typeof buildRecommendedParts === 'function'
-    ? buildRecommendedParts(eq).slice(0,8)
+    ? Object.values(buildRecommendedParts(eq)).flat().slice(0,8)
     : [];
 
   if (!parts.length) {
@@ -4530,6 +4551,22 @@ function updateNavCounts() {
 // =====================
 // VISITS
 // =====================
+function updateVisitEcsField() {
+  const input = document.getElementById('v-ecs');
+  input.disabled = document.getElementById('v-sem-ecs').checked;
+}
+
+function visitEcsText(v) {
+  const ecs = String(v?.ecs ?? '').trim();
+  return ecs || (v?.semEcs === true ? 'Sem ECS previsto' : 'Não informado');
+}
+
+function visitOptionLabel(v) {
+  const location = [v.cidade, v.estado].filter(Boolean).join('/');
+  const ecs = String(v.ecs ?? '').trim();
+  return [v.cliente || 'Cliente sem nome', location, formatDate(v.data), ecs].filter(Boolean).join(' — ');
+}
+
 function openVisitModal(id = null) {
   // Técnico só pode editar visitas que criou
   if (id) {
@@ -4549,6 +4586,9 @@ function openVisitModal(id = null) {
   document.getElementById('v-estado').value = v?.estado || 'SP';
   document.getElementById('v-tec-planta').value = v?.tecPlanta || '';
   document.getElementById('v-tec-fiedler').value = v?.tecFiedler || '';
+  document.getElementById('v-ecs').value = v?.ecs || '';
+  document.getElementById('v-sem-ecs').checked = !String(v?.ecs ?? '').trim() && v?.semEcs === true;
+  updateVisitEcsField();
   document.getElementById('v-obs').value = v?.obs || '';
   const statusEl = document.getElementById('v-status');
   if (statusEl) statusEl.value = v?.status || 'aberta';
@@ -4572,6 +4612,7 @@ const user    = window.currentUser;
   const now = Date.now();
 
   const data = {
+    ...oldVisit,
     id: editingVisitId || uid(),
     cliente,
     cnpj: document.getElementById('v-cnpj').value.trim(),
@@ -4580,6 +4621,8 @@ const user    = window.currentUser;
     estado: document.getElementById('v-estado').value,
     tecPlanta: document.getElementById('v-tec-planta').value.trim(),
     tecFiedler,
+    ecs: document.getElementById('v-sem-ecs').checked ? '' : document.getElementById('v-ecs').value.trim().toUpperCase(),
+    semEcs: document.getElementById('v-sem-ecs').checked,
     obs: document.getElementById('v-obs').value.trim(),
     status: document.getElementById('v-status')?.value || 'aberta',
 
@@ -4605,6 +4648,7 @@ const user    = window.currentUser;
   saveSingle(_COL_VISITS, data);
   closeModal('modal-visit', true);
   renderVisits();
+  if (currentVisitId === data.id && document.getElementById('page-equipamentos')?.classList.contains('active')) renderEquipPage();
 }
 
 function deleteVisit(id) {
@@ -4742,7 +4786,7 @@ function renderVisits() {
       <div class="visit-card-icon" style="width:40px;height:40px;border-radius:8px;background:var(--accent-dim);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:18px">📋</div>
       <div class="visit-info">
         <div class="visit-client">${v.cliente}</div>
-        <div class="visit-meta">${v.cidade}${v.estado?' — '+v.estado:''} &nbsp;·&nbsp; ${formatDate(v.data)} &nbsp;·&nbsp; Tec. Fiedler: ${v.tecFiedler}</div>
+        <div class="visit-meta">${escapeHtml(v.cidade)}${v.estado?' — '+escapeHtml(v.estado):''} &nbsp;·&nbsp; ${escapeHtml(formatDate(v.data))} &nbsp;·&nbsp; Tec. Fiedler: ${escapeHtml(v.tecFiedler)}${String(v.ecs ?? '').trim() ? ` &nbsp;·&nbsp; ${escapeHtml(v.ecs)}` : ''}</div>
         <div class="visit-audit">
           ${v.criadoEm
             ? `<span>Criado em <strong>${formatDateTime(v.criadoEm)}</strong>${v.criadoPorNome || v.criadoPorEmail ? ` por <strong>${escapeHtml(v.criadoPorNome || v.criadoPorEmail)}</strong>` : ''}</span>`
@@ -4784,30 +4828,65 @@ function renderEquipPage() {
   const sel = document.getElementById('visit-selector');
   const old = sel.value;
   sel.innerHTML = '<option value="">-- Selecionar visita --</option>' +
-    visits.map(v => `<option value="${v.id}">${v.cliente} (${formatDate(v.data)})</option>`).join('');
-  if (currentVisitId) {
+    visits.map(v => `<option value="${escapeHtml(v.id)}">${escapeHtml(visitOptionLabel(v))}</option>`).join('');
+  if (currentVisitId && visits.some(v => v.id === currentVisitId)) {
     sel.value = currentVisitId;
     selectVisit(currentVisitId);
   } else if (old && visits.find(v=>v.id===old)) {
     sel.value = old;
     selectVisit(old);
+  } else {
+    sel.value = '';
+    selectVisit('');
   }
 }
 
+function renderVisitHeader(v) {
+  const container = document.getElementById('equip-visit-context');
+  if (!container) return;
+  container.hidden = !v;
+  if (!v) { container.innerHTML = ''; return; }
+  const field = (label, value, extra = '') => `<div class="vc-field ${extra}"><dt>${label}</dt><dd>${escapeHtml(String(value ?? '').trim() || 'Não informado')}</dd></div>`;
+  const status = VISIT_STATUS_OPTIONS.find(o => o.value === v.status)?.value || 'aberta';
+  const location = [v.cidade, v.estado].filter(Boolean).join('/');
+  const auditLine = (label, time, name) => time ? `<span>${label} <strong>${escapeHtml(formatDateTime(time))}</strong>${name ? ' por ' + escapeHtml(name) : ''}</span>` : '';
+  const audit = auditLine('Criado em', v.criadoEm, v.criadoPorNome || v.criadoPorEmail) + auditLine('Alterado em', v.alteradoEm, v.alteradoPorNome || v.alteradoPorEmail);
+  container.innerHTML = `
+    <div class="vc-heading">
+      <div class="vc-ident"><div class="vc-label">Cliente / visita PLA</div><h2>${escapeHtml(v.cliente || 'Cliente sem nome')}</h2></div>
+      <div class="vc-actions"><span class="visit-status-badge vs-${status}">${escapeHtml(visitStatusLabel(status))}</span>
+      ${canEditVisit(v) ? '<button type="button" class="btn btn-ghost btn-sm" id="vc-edit-visit">Editar visita</button>' : ''}</div>
+    </div>
+    <dl class="vc-grid">
+      ${field('CNPJ', v.cnpj)}
+      ${field('Cidade / Estado', location)}
+      ${field('Data da visita', v.data ? formatDate(v.data) : '')}
+      ${field('ECS', visitEcsText(v), 'vc-ecs')}
+      ${field('Técnico da planta', v.tecPlanta)}
+      ${field('Técnico Fiedler', v.tecFiedler)}
+    </dl>
+    <div class="vc-observation"><div class="vc-label">Observações gerais</div><div class="vc-note">${escapeHtml(v.obs || 'Sem observações registradas')}</div></div>
+    ${audit ? `<div class="vc-audit">${audit}</div>` : ''}`;
+  const edit = document.getElementById('vc-edit-visit');
+  if (edit) edit.onclick = () => openVisitModal(v.id);
+}
+
 function selectVisit(id) {
-  currentVisitId = id;
+  const visit = visits.find(v => v.id === id);
+  currentVisitId = visit ? id : '';
+  const subtitle = document.getElementById('equip-page-sub');
+  renderVisitHeader(visit);
+  subtitle.hidden = !!visit;
   const addBtn = document.getElementById('btn-add-equip');
   const stats = document.getElementById('equip-stats');
   const searchBar = document.getElementById('equip-search-bar');
-  if (!id) {
+  if (!visit) {
     addBtn.style.display = 'none'; stats.style.display = 'none';
     if (searchBar) searchBar.style.display = 'none';
     document.getElementById('equip-page-sub').textContent = 'Selecione uma visita para ver os equipamentos';
     document.getElementById('equip-container').innerHTML = `<div class="empty"><div class="empty-icon">⚙️</div><div class="empty-title">Selecione uma visita</div></div>`;
     return;
   }
-  const visit = visits.find(v => v.id === id);
-  document.getElementById('equip-page-sub').textContent = `${visit.cliente} — ${visit.cidade}/${visit.estado} — ${formatDate(visit.data)}`;
   addBtn.style.display = 'inline-flex'; stats.style.display = 'grid';
   if (searchBar) searchBar.style.display = 'block';
   // Resetar busca ao trocar de visita
@@ -5356,6 +5435,7 @@ function openEquipView(id) {
       </div>` : ''}
 
       ${bombaKits}
+      ${SfaAdditionalParts.detail([e]).length ? `<div class="qv-section full">${SfaAdditionalParts.renderDetail([e], true)}</div>` : ''}
 
       <!-- Observações -->
       ${e.obs ? `<div class="qv-section full">
@@ -5370,6 +5450,7 @@ function openEquipView(id) {
     openEquipModal(id);
   };
   openModal('modal-equip-view');
+  document.getElementById('equip-view-content').scrollTop = 0;
 }
 
 window.openEquipView = openEquipView;
@@ -5382,6 +5463,7 @@ function openEquipModal(id = null) {
 
   // Reset type step
   resetEquipType();
+  SfaAdditionalParts.resetEditor(e);
 
   // Common fields
   document.getElementById('e-pn').value   = e?.pn || '';
@@ -5481,6 +5563,10 @@ async function saveEquip() {
     return;
   }
 
+  let pecasRecomendadas;
+  try { pecasRecomendadas = SfaAdditionalParts.collectEditor(); }
+  catch (err) { toast(err.message, 'error'); return; }
+
   const modeloCompleto = isBomba
     ? getPumpDetailedModelValue()
     : document.getElementById('e-modelo').value.trim();
@@ -5503,6 +5589,7 @@ async function saveEquip() {
     unidadeControle: safeGet('e-unidade-controle'),
     kitAdaptador: safeGet('e-kit-adaptador'),
     obs: document.getElementById('e-obs').value.trim(),
+    pecasRecomendadas,
     ...collectTechnicalFields()
   };
 
@@ -5821,10 +5908,12 @@ async function loadRepairPartsLookup() {
     const data = await res.json();
 
     repairPartsLookup = {};
+    SfaAdditionalParts.setCatalog(data);
+    SfaAdditionalParts.refreshEditor();
 
     if (Array.isArray(data)) {
       data.forEach(item => {
-        const key = normalizeRepairLookupCode(item.cod_spx || item.codigo || item.code);
+        const key = exactRepairCatalogCode(item.cod_spx || item.codigo || item.code);
         if (key) {
           repairPartsLookup[key] = {
             cod_fai: item.cod_fai || '',
@@ -5834,7 +5923,7 @@ async function loadRepairPartsLookup() {
       });
     } else {
       Object.entries(data || {}).forEach(([code, item]) => {
-        const key = normalizeRepairLookupCode(code);
+        const key = exactRepairCatalogCode(code);
         if (key) {
           repairPartsLookup[key] = {
             cod_fai: item?.cod_fai || '',
@@ -5873,14 +5962,42 @@ function normalizeRepairLookupCode(code) {
   return embedded ? embedded[0] : '';
 }
 
+// O catálogo de peças mantém o PN literal: zeros à esquerda, +, hífens e demais sinais.
+function exactRepairCatalogCode(code) {
+  return String(code ?? '').trim().toUpperCase();
+}
+
+function catalogHasRepairCode(code) {
+  return Object.prototype.hasOwnProperty.call(repairPartsLookup, code);
+}
+
 function lookupRepairPart(code) {
-  const key = normalizeRepairLookupCode(code);
-  if (!key) return null;
-  return repairPartsLookup[key] || null;
+  const key = normalizeRepairCode(code);
+  return key && catalogHasRepairCode(key) ? repairPartsLookup[key] : null;
 }
 
 function normalizeRepairCode(code) {
-  return normalizeRepairLookupCode(code);
+  const raw = exactRepairCatalogCode(code);
+  if (!raw || raw === 'CONSULTAR') return '';
+  if (catalogHasRepairCode(raw)) return raw;
+  if (/^(?:H|J|L|JK|CNG|DKA)\s*-\s*\d{4,}$/.test(raw)) return normalizeRepairLookupCode(raw);
+  // Um PN literal não deve cair em uma normalização que remova o sufixo '+'.
+  if (/^[A-Z0-9][A-Z0-9.+/_-]*$/.test(raw)) {
+    if (/^(?:[A-Z]+[A-Z0-9]*\d{4,}[A-Z0-9]*\+?|\d{5,12}\+)$/.test(raw)) return raw;
+    return '';
+  }
+  // Cadastro legado em formato "FAI - descrição (PN)": somente um PN confirmado e FAI compatível.
+  const prefix = raw.match(/^(\d+)\s*-/);
+  const matches = [...raw.matchAll(/\(([A-Z0-9][A-Z0-9.+/_-]*)\)/g)]
+    .map(m => m[1]).filter(pn => catalogHasRepairCode(pn) &&
+      (!prefix || String(repairPartsLookup[pn].cod_fai) === prefix[1]));
+  const unique = [...new Set(matches)];
+  if (unique.length === 1) return unique[0];
+  if (unique.length > 1 || prefix) return '';
+  const labeled = raw.match(/^(?:PN|P[.]?N[.]?|C[ÓO]D[.]?)\s*:?\s*([A-Z0-9.+/_-]+)$/);
+  if (labeled) return normalizeRepairCode(labeled[1]);
+  if (/^(?:H|J|L|JK|CNG|DKA)\s*-?\s*\d{4,}$/.test(raw)) return normalizeRepairLookupCode(raw);
+  return '';
 }
 
 // =====================
@@ -5941,7 +6058,7 @@ function ruleGroupForTipo(tipo) {
 }
 
 function _sugKey(visitId, codigo, tipo) {
-  const safeCode = String(codigo).replace(/[^A-Z0-9]/gi, '');
+  const safeCode = encodeURIComponent(String(codigo));
   const safeTipo = String(tipo).replace(/\s+/g, '_').replace(/[^A-Za-z0-9_]/g, '');
   return `sfa_sug__${visitId}__${safeTipo}__${safeCode}`;
 }
@@ -6153,19 +6270,21 @@ function buildRecommendedParts(equipList) {
   const bombas   = Object.values(groups).filter(p => p.categoria === 'bomba').sort(tipoSort);
   const outros   = Object.values(groups).filter(p => p.categoria === 'outro').sort(tipoSort);
 
-  return { valvulas, bombas, outros };
+  return { valvulas, bombas, outros, adicionais: SfaAdditionalParts.consolidate(equipList) };
 }
 
 // Consolida exatamente a coluna "Qtd Sugerida" da tabela final.
 // Cada PN mantém sua regra/edição própria; somente a exibição do gráfico é agrupada por tipo.
 function calcularQtdPecasSugeridas(equipList, visitId = currentVisitId || '') {
-  const { valvulas, bombas, outros } = buildRecommendedParts(equipList);
+  const { valvulas, bombas, outros, adicionais } = buildRecommendedParts(equipList);
   const totals = new Map();
 
   [...valvulas, ...bombas, ...outros].forEach(p => {
     const suggestedQty = Math.max(0, getSuggestedQty(visitId, p.codigo, p.tipo, p.qtd) || 0);
     totals.set(p.tipo, (totals.get(p.tipo) || 0) + suggestedQty);
   });
+
+  if (adicionais.length) totals.set('Peças adicionais', adicionais.reduce((sum, p) => sum + p.qtd, 0));
 
   const tipoOrder = [
     'Kit Vedação',
@@ -6202,7 +6321,7 @@ function refreshSuggestedPartsDashboard(visitId = currentVisitId || '') {
 }
 
 function renderRecommendedParts(equipList, footer) {
-  const { valvulas, bombas, outros } = buildRecommendedParts(equipList);
+  const { valvulas, bombas, outros, adicionais } = buildRecommendedParts(equipList);
   const visitId = currentVisitId || '';
   const allParts = [...valvulas, ...bombas, ...outros];
 
@@ -6218,7 +6337,7 @@ function renderRecommendedParts(equipList, footer) {
       <div style="font-size:12px;color:var(--text3)">Gerado em ${footer.geradoEm}</div>
     </div>` : '';
 
-  if (!allParts.length) return footerHtml ? `<div style="page-break-before:always;break-before:page">${footerHtml}</div>` : '';
+  if (!allParts.length && !adicionais.length) return footerHtml ? `<div style="page-break-before:always;break-before:page">${footerHtml}</div>` : '';
 
   // Gera linhas de uma lista de peças
   function renderRows(list) {
@@ -6285,14 +6404,15 @@ function renderRecommendedParts(equipList, footer) {
   return `
     <div class="recommended-summary" style="page-break-before:always;break-before:page;display:flex;flex-direction:column;min-height:0">
       <div class="recommended-title">Resumo de peças</div>
-      <table class="recommended-table">
+      ${allParts.length ? `<table class="recommended-table">
         ${thead}
         <tbody>
           ${renderSection('Reparos — Válvulas',              valvulas)}
           ${renderSection('Reparos — Bombas',                bombas)}
           ${renderSection('Reparos — Demais equipamentos',   outros)}
         </tbody>
-      </table>
+      </table>` : ''}
+      ${SfaAdditionalParts.renderSummary(adicionais)}
       ${footerHtml}
     </div>`;
 }
@@ -6973,6 +7093,7 @@ function renderReport(visitId) {
         `}
     </div>
 
+    ${SfaAdditionalParts.renderDetail(eq)}
     ${renderRecommendedParts(eq, {
       totalEquips: sumQtd(eq),
       kitsOk,
@@ -6999,7 +7120,8 @@ function exportCSV() {
 
     const eq = equipments.filter(e => String(e.visitId) === String(currentVisitId));
     const csvCell = value => {
-      const text = value == null ? '' : String(value);
+      let text = value == null ? '' : String(value);
+      if (/^[\s]*[=+\-@]/.test(text)) text = "'" + text;
       return /[;"\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
     };
     const csvRow = values => values.map(csvCell).join(';');
@@ -7092,7 +7214,8 @@ function exportCSV() {
       '',
       csvRow(['Resumo de peças']),
       csvRow(['Tipo', 'Cód. SPX', 'Cód. Fiedler', 'Descrição', 'Quantidade']),
-      ...partsRows.map(csvRow)
+      ...partsRows.map(csvRow),
+      ...SfaAdditionalParts.csvSections(eq).map(csvRow)
     ].join('\r\n');
 
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
@@ -7398,8 +7521,8 @@ function renderGlobalResults(query) {
 
   // Visitas que batem
   const visitMatches = visits.filter(v =>
-    [v.cliente, v.cidade, v.tecFiedler, v.cnpj].some(f =>
-      f && f.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').includes(q)
+    [v.cliente, v.cidade, v.tecFiedler, v.cnpj, v.ecs].some(f =>
+      f && String(f).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').includes(q)
     )
   ).slice(0, 4);
 
@@ -7428,7 +7551,7 @@ function renderGlobalResults(query) {
         <div class="gs-item-icon">📋</div>
         <div class="gs-item-main">
           <div class="gs-item-title">${escapeHtml(v.cliente)}</div>
-          <div class="gs-item-sub">${escapeHtml(v.cidade || '')}${v.estado ? '/' + v.estado : ''} · ${formatDate(v.data)}</div>
+          <div class="gs-item-sub">${escapeHtml(v.cidade || '')}${v.estado ? '/' + escapeHtml(v.estado) : ''} · ${escapeHtml(formatDate(v.data))}${String(v.ecs ?? '').trim() ? ' · ' + escapeHtml(v.ecs) : ''}</div>
         </div>
         <div class="gs-item-meta">
           <span class="gs-item-badge">${qtd} equip.</span>
