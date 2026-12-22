@@ -66,6 +66,30 @@ const path = require('node:path');
       openEquipView(lastSave.item.id);
     });
     assert.match(await page.locator('#equip-view-content').innerText(),/Peças recomendadas adicionais/);
+    // Regression: long repair lists must scroll independently of the action footer.
+    await page.evaluate(()=>{
+      const item={...lastSave.item,id:'long-parts-list',pecasRecomendadas:Array.from({length:40},(_,i)=>({codigo:String(100000+i),descricao:'Peça de teste '+i,qtd:1,categoria:'Parte sanitária'}))};
+      equipments.push(item);
+      openEquipView(item.id);
+    });
+    for (const viewport of [{width:1200,height:900},{width:390,height:740}]) {
+      await page.setViewportSize(viewport);
+      await page.waitForTimeout(250);
+      const layout=await page.locator('#modal-equip-view').evaluate(modal=>{
+        const content=modal.querySelector('#equip-view-content');
+        const footer=modal.querySelector('.modal-footer');
+        const bounds=footer.getBoundingClientRect();
+        content.scrollTop=content.scrollHeight;
+        return {overflow:content.scrollHeight>content.clientHeight,scrolled:content.scrollTop>0,
+          footerVisible:bounds.top>=0&&bounds.bottom<=window.innerHeight+1,
+          buttonsVisible:[...footer.querySelectorAll('button')].every(b=>{const r=b.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom<=window.innerHeight+1;})};
+      });
+      assert.deepEqual(layout,{overflow:true,scrolled:true,footerVisible:true,buttonsVisible:true});
+      await page.evaluate(()=>openEquipView('long-parts-list'));
+      assert.equal(await page.locator('#equip-view-content').evaluate(e=>e.scrollTop),0);
+    }
+    await page.setViewportSize({width:1200,height:900});
+    await page.evaluate(()=>{equipments= equipments.filter(e=>e.id!=='long-parts-list');window.equipments=equipments;});
     await page.evaluate(()=>{
       closeModal('modal-equip-view',true);
       renderReport('v');
