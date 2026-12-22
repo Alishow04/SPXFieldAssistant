@@ -1,0 +1,23 @@
+#additional-parts-editor{border:1px solid var(--border);border-radius:10px;margin-top:18px;padding:12px;background:var(--bg2)}
+#additional-parts-editor summary{cursor:pointer;font-weight:700;color:var(--accent);font-size:14px}
+.ap-note,.ap-lookup{font-size:12px;color:var(--text2);line-height:1.5}
+.ap-note{margin:8px 0}
+.ap-row{display:grid;grid-template-columns:minmax(90px,1fr) minmax(140px,2fr) minmax(64px,.65fr) minmax(110px,1fr) auto;gap:8px;align-items:end;border-top:1px solid var(--border);padding:10px 0}
+.ap-row label{font-size:11px;font-weight:600;color:var(--text2);min-width:0}
+.ap-row input{display:block;width:100%;min-width:0;margin-top:4px}
+.ap-row .ap-lookup{grid-column:1/-1;overflow-wrap:anywhere}
+.ap-remove{align-self:end}
+.ap-import{margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+.ap-import textarea{display:block;width:100%;min-height:90px;margin:8px 0;resize:vertical}
+#additional-parts-preview{margin-top:8px}
+.ap-errors{color:var(--red);padding-left:20px;font-size:12px}
+.ap-table-wrap{overflow-x:auto;margin:8px 0}
+.ap-table{width:100%;border-collapse:collapse;font-size:12px;color:var(--text);table-layout:auto}
+.ap-table th,.ap-table td{padding:7px 8px;text-align:left;border-bottom:1px solid var(--border);overflow-wrap:anywhere;vertical-align:top}
+.ap-table th{background:#EAF2FA;color:#164A80;font-weight:700}
+.ap-report{margin:14px 0;padding:0 16px;min-width:0}
+.ap-report h3{color:#0054A6;font-size:14px;margin:8px 0;font-weight:700}
+.qv-section .ap-report{padding:0;margin:0}
+@media(max-width:640px){.ap-row{grid-template-columns:1fr 1fr}.ap-row label:nth-child(2){grid-column:1/-1;grid-row:2}.ap-row .ap-remove{justify-self:start}.ap-report{padding:0 8px}.ap-table{min-width:540px}}
+@media print{.ap-report{padding:0;margin:10px 0;break-inside:auto}.ap-report h3{break-after:avoid}.ap-table-wrap{overflow:visible!important}.ap-table{min-width:0!important;width:100%;font-size:8.5pt;table-layout:auto}.ap-table thead{display:table-header-group}.ap-table tr{break-inside:avoid;page-break-inside:avoid}.ap-table th,.ap-table td{padding:4px 5px;color:#12213F!important;border-bottom:1px solid #d5deea}.ap-table th{background:#eaf2fa!important;print-color-adjust:exact}}
+@media print{.recommended-summary:has(.ap-report){display:block!important;break-inside:auto!important}.ap-report .ap-table{break-inside:auto}.ap-report .ap-table tbody{break-inside:auto}}
