@@ -15,6 +15,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@300;400;500;600;700;800&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
 
 <link rel="stylesheet" href="main.css">
+<link rel="stylesheet" href="additional-parts.css">
 <link rel="stylesheet" href="fd-print.css">
 
 <style>
@@ -3133,6 +3134,19 @@
           <div class="form-group" id="field-kit-adaptador"><label>Kit Adaptador</label><input id="e-kit-adaptador" placeholder="Automático ou manual"></div>
           <div class="form-group span3"><label>Observações</label><input id="e-obs" placeholder="Defeitos, condições especiais..."></div>
         </div>
+        <details id="additional-parts-editor">
+          <summary>Peças recomendadas adicionais</summary>
+          <p class="ap-note">Informe a quantidade por unidade de equipamento. O total considera a quantidade cadastrada acima. Não repita peças já informadas nos campos de kits.</p>
+          <div id="additional-parts-rows"></div>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="try { SfaAdditionalParts.addRow(); } catch(e) { toast(e.message, 'error'); }">+ Adicionar peça</button>
+          <div class="ap-import">
+            <label for="additional-parts-import">Importar lista da SPX</label>
+            <p class="ap-note">Cole do Excel ou informe uma peça por linha: código; descrição; quantidade; categoria (opcional).</p>
+            <textarea id="additional-parts-import" placeholder="001234; O-ring EPDM; 2; Parte sanitária" oninput="document.getElementById('additional-parts-preview').replaceChildren()"></textarea>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="SfaAdditionalParts.previewImport()">Visualizar importação</button>
+            <div id="additional-parts-preview"></div>
+          </div>
+        </details>
       </div>
 
     </div>
@@ -3229,6 +3243,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="additional-parts.js"></script>
 
 <script>
 // =====================
@@ -4149,7 +4164,7 @@ function renderDashboardParts(eq) {
   if (!el) return;
 
   const parts = typeof buildRecommendedParts === 'function'
-    ? buildRecommendedParts(eq).slice(0,8)
+    ? Object.values(buildRecommendedParts(eq)).flat().slice(0,8)
     : [];
 
   if (!parts.length) {
@@ -5356,6 +5371,7 @@ function openEquipView(id) {
       </div>` : ''}
 
       ${bombaKits}
+      ${SfaAdditionalParts.detail([e]).length ? `<div class="qv-section full">${SfaAdditionalParts.renderDetail([e], true)}</div>` : ''}
 
       <!-- Observações -->
       ${e.obs ? `<div class="qv-section full">
@@ -5382,6 +5398,7 @@ function openEquipModal(id = null) {
 
   // Reset type step
   resetEquipType();
+  SfaAdditionalParts.resetEditor(e);
 
   // Common fields
   document.getElementById('e-pn').value   = e?.pn || '';
@@ -5481,6 +5498,10 @@ async function saveEquip() {
     return;
   }
 
+  let pecasRecomendadas;
+  try { pecasRecomendadas = SfaAdditionalParts.collectEditor(); }
+  catch (err) { toast(err.message, 'error'); return; }
+
   const modeloCompleto = isBomba
     ? getPumpDetailedModelValue()
     : document.getElementById('e-modelo').value.trim();
@@ -5503,6 +5524,7 @@ async function saveEquip() {
     unidadeControle: safeGet('e-unidade-controle'),
     kitAdaptador: safeGet('e-kit-adaptador'),
     obs: document.getElementById('e-obs').value.trim(),
+    pecasRecomendadas,
     ...collectTechnicalFields()
   };
 
@@ -5821,6 +5843,8 @@ async function loadRepairPartsLookup() {
     const data = await res.json();
 
     repairPartsLookup = {};
+    SfaAdditionalParts.setCatalog(data);
+    SfaAdditionalParts.refreshEditor();
 
     if (Array.isArray(data)) {
       data.forEach(item => {
@@ -6153,19 +6177,21 @@ function buildRecommendedParts(equipList) {
   const bombas   = Object.values(groups).filter(p => p.categoria === 'bomba').sort(tipoSort);
   const outros   = Object.values(groups).filter(p => p.categoria === 'outro').sort(tipoSort);
 
-  return { valvulas, bombas, outros };
+  return { valvulas, bombas, outros, adicionais: SfaAdditionalParts.consolidate(equipList) };
 }
 
 // Consolida exatamente a coluna "Qtd Sugerida" da tabela final.
 // Cada PN mantém sua regra/edição própria; somente a exibição do gráfico é agrupada por tipo.
 function calcularQtdPecasSugeridas(equipList, visitId = currentVisitId || '') {
-  const { valvulas, bombas, outros } = buildRecommendedParts(equipList);
+  const { valvulas, bombas, outros, adicionais } = buildRecommendedParts(equipList);
   const totals = new Map();
 
   [...valvulas, ...bombas, ...outros].forEach(p => {
     const suggestedQty = Math.max(0, getSuggestedQty(visitId, p.codigo, p.tipo, p.qtd) || 0);
     totals.set(p.tipo, (totals.get(p.tipo) || 0) + suggestedQty);
   });
+
+  if (adicionais.length) totals.set('Peças adicionais', adicionais.reduce((sum, p) => sum + p.qtd, 0));
 
   const tipoOrder = [
     'Kit Vedação',
@@ -6202,7 +6228,7 @@ function refreshSuggestedPartsDashboard(visitId = currentVisitId || '') {
 }
 
 function renderRecommendedParts(equipList, footer) {
-  const { valvulas, bombas, outros } = buildRecommendedParts(equipList);
+  const { valvulas, bombas, outros, adicionais } = buildRecommendedParts(equipList);
   const visitId = currentVisitId || '';
   const allParts = [...valvulas, ...bombas, ...outros];
 
@@ -6218,7 +6244,7 @@ function renderRecommendedParts(equipList, footer) {
       <div style="font-size:12px;color:var(--text3)">Gerado em ${footer.geradoEm}</div>
     </div>` : '';
 
-  if (!allParts.length) return footerHtml ? `<div style="page-break-before:always;break-before:page">${footerHtml}</div>` : '';
+  if (!allParts.length && !adicionais.length) return footerHtml ? `<div style="page-break-before:always;break-before:page">${footerHtml}</div>` : '';
 
   // Gera linhas de uma lista de peças
   function renderRows(list) {
@@ -6285,14 +6311,15 @@ function renderRecommendedParts(equipList, footer) {
   return `
     <div class="recommended-summary" style="page-break-before:always;break-before:page;display:flex;flex-direction:column;min-height:0">
       <div class="recommended-title">Resumo de peças</div>
-      <table class="recommended-table">
+      ${allParts.length ? `<table class="recommended-table">
         ${thead}
         <tbody>
           ${renderSection('Reparos — Válvulas',              valvulas)}
           ${renderSection('Reparos — Bombas',                bombas)}
           ${renderSection('Reparos — Demais equipamentos',   outros)}
         </tbody>
-      </table>
+      </table>` : ''}
+      ${SfaAdditionalParts.renderSummary(adicionais)}
       ${footerHtml}
     </div>`;
 }
@@ -6973,6 +7000,7 @@ function renderReport(visitId) {
         `}
     </div>
 
+    ${SfaAdditionalParts.renderDetail(eq)}
     ${renderRecommendedParts(eq, {
       totalEquips: sumQtd(eq),
       kitsOk,
@@ -6999,7 +7027,8 @@ function exportCSV() {
 
     const eq = equipments.filter(e => String(e.visitId) === String(currentVisitId));
     const csvCell = value => {
-      const text = value == null ? '' : String(value);
+      let text = value == null ? '' : String(value);
+      if (/^[\s]*[=+\-@]/.test(text)) text = "'" + text;
       return /[;"\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
     };
     const csvRow = values => values.map(csvCell).join(';');
@@ -7092,7 +7121,8 @@ function exportCSV() {
       '',
       csvRow(['Resumo de peças']),
       csvRow(['Tipo', 'Cód. SPX', 'Cód. Fiedler', 'Descrição', 'Quantidade']),
-      ...partsRows.map(csvRow)
+      ...partsRows.map(csvRow),
+      ...SfaAdditionalParts.csvSections(eq).map(csvRow)
     ].join('\r\n');
 
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
