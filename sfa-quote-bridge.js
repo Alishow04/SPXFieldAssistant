@@ -23,10 +23,12 @@ function open(v,equipments,normalize,lookup,additional){
  const actions=node('div');actions.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-top:14px';
  actions.append(btn('Enviar à Central',action(p=>{
   let remembered='';try{remembered=localStorage.getItem('sfa-central-quote-url')||'';}catch{}
-  const value=prompt('Informe a URL completa da Central de Orçamentos (HUB / módulo Central). Somente envie ao endereço corporativo conhecido.',remembered);if(!value)return;
+  const previewOrigins=["https://spx-field-assistant-v3-git-feature-o-ba3623-alishow04s-projects.vercel.app","https://spx-field-assistant-v2-git-feature-o-6d1190-alishow04s-projects.vercel.app"];
+  const preview=previewOrigins.includes(location.origin);
+  const value=preview?"https://hub-fiedler-spx-git-feature-orcament-3af255-alishow04s-projects.vercel.app/modules/central/index.html":prompt('Informe a URL completa da Central de Orçamentos (HUB / módulo Central). Somente envie ao endereço corporativo conhecido.',remembered);if(!value)return;
   const url=new URL(value);if(url.protocol!=='https:'||url.username||url.password)throw Error('Use o endereço HTTPS da Central.');
   if(!confirm('Enviar códigos, quantidades e identificação da visita para '+url.origin+'? Confira se este é o HUB oficial ou o preview autorizado.'))return;
-  try{localStorage.setItem('sfa-central-quote-url',url.href);}catch{}
+  if(!preview)try{localStorage.setItem('sfa-central-quote-url',url.href);}catch{}
   const token=crypto.randomUUID(),target=window.open(url.href,'_blank');if(!target)throw Error('Pop-up bloqueado. Use Copiar transferência ou Baixar JSON.');
   if(pending)pending();
   let timer,timeout;const stop=()=>{clearInterval(timer);clearTimeout(timeout);window.removeEventListener('message',receive);pending=null;};
