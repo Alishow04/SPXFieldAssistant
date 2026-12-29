@@ -3186,6 +3186,7 @@
     <div id="equip-view-content"></div>
     <div class="modal-footer" style="border-top:1px solid var(--border)">
       <button class="btn btn-ghost" onclick="closeModal('modal-equip-view',true)">Fechar</button>
+      <button type="button" class="btn btn-ghost" id="btn-view-quote">Orçar peças</button>
       <button class="btn btn-primary" id="btn-view-edit" onclick="">Editar equipamento</button>
     </div>
   </div>
@@ -3249,6 +3250,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="quote-transfer.js"></script>
+<script src="sfa-quote-bridge.js"></script>
 <script src="additional-parts.js"></script>
 
 <script>
@@ -4855,6 +4858,7 @@ function renderVisitHeader(v) {
     <div class="vc-heading">
       <div class="vc-ident"><div class="vc-label">Cliente / visita PLA</div><h2>${escapeHtml(v.cliente || 'Cliente sem nome')}</h2></div>
       <div class="vc-actions"><span class="visit-status-badge vs-${status}">${escapeHtml(visitStatusLabel(status))}</span>
+      <button type="button" class="btn btn-ghost btn-sm" id="vc-quote-visit">Orçar peças da visita</button>
       ${canEditVisit(v) ? '<button type="button" class="btn btn-ghost btn-sm" id="vc-edit-visit">Editar visita</button>' : ''}</div>
     </div>
     <dl class="vc-grid">
@@ -4869,6 +4873,7 @@ function renderVisitHeader(v) {
     ${audit ? `<div class="vc-audit">${audit}</div>` : ''}`;
   const edit = document.getElementById('vc-edit-visit');
   if (edit) edit.onclick = () => openVisitModal(v.id);
+  document.getElementById('vc-quote-visit').onclick = () => openSfaQuotePreview(v.id);
 }
 
 function selectVisit(id) {
@@ -5445,6 +5450,7 @@ function openEquipView(id) {
     </div>`;
 
   document.getElementById('equip-view-content').innerHTML = html;
+  document.getElementById('btn-view-quote').onclick = () => openSfaQuotePreview(e.visitId, e.id);
   document.getElementById('btn-view-edit').onclick = () => {
     closeModal('modal-equip-view', true);
     openEquipModal(id);
@@ -5454,6 +5460,12 @@ function openEquipView(id) {
 }
 
 window.openEquipView = openEquipView;
+function openSfaQuotePreview(visitId, equipId){
+ const v=visits.find(x=>String(x.id)===String(visitId));
+ if(!v){toast('Visita não localizada.','error');return;}
+ const list=equipments.filter(e=>String(e.visitId)===String(v.id)&&(!equipId||String(e.id)===String(equipId)));
+ try{window.SfaQuoteSfa.open(v,list,normalizeRepairCode,lookupRepairPart,SfaAdditionalParts.detail);}catch(error){toast(error.message,'error');}
+}
 
 function openEquipModal(id = null) {
   if (!currentVisitId && !id) { toast('Selecione uma visita primeiro', 'error'); return; }
