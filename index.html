@@ -2266,6 +2266,10 @@
     <span class="nav-label">Folha de Dados</span>
   </button>
   <div class="nav-section" id="nav-section-admin"><span class="nav-section-label">Admin</span></div>
+  <button class="nav-btn" onclick="navigate('manutencao');closeMobileMenu()" id="nav-manutencao" style="display:none">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg>
+    <span class="nav-label">Propostas de manutenção</span>
+  </button>
   <button class="nav-btn" onclick="navigate('pricing');closeMobileMenu()" id="nav-pricing">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/><path d="M16 8h-4V6"/></svg>
     <span class="nav-label">Precificação</span>
@@ -2755,6 +2759,10 @@
 <div id="fd-print-area" style="display:none"></div>
 
 <!-- ══════════ PRECIFICAÇÃO ══════════ -->
+<div class="page" id="page-manutencao">
+  <div class="page-head"><div class="page-title">Propostas de manutenção</div><div class="page-sub">Formalização de preços por equipamento da visita</div></div>
+  <div id="maintenance-content"></div>
+</div>
 <div class="page" id="page-pricing">
   <div class="page-head">
     <div class="page-title">Precificação</div>
@@ -3251,6 +3259,8 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="quote-transfer.js"></script>
+<script src="maintenance-proposal-core.js"></script>
+<script src="maintenance-proposals.js"></script>
 <script src="sfa-quote-bridge.js"></script>
 <script src="additional-parts.js"></script>
 
@@ -4204,7 +4214,8 @@ function uid() { return Date.now().toString(36) + Math.random().toString(36).sli
 // =====================
 // NAVIGATION
 // =====================
-function navigate(page) {
+function navigate(page, maintenanceVisitId) {
+  if(page==='manutencao'&&(!window.currentUser||!['admin','superadmin'].includes(window.currentRole)))return;
 
   visits = window.visits || visits || [];
   equipments = window.equipments || equipments || [];
@@ -4226,6 +4237,7 @@ function navigate(page) {
     renderQtyRulesUI();
   }
   if (page === 'pricing') renderPricingSelectors();
+  if (page === 'manutencao') window.SfaMaintenance.render({visits,equipments,normalize:normalizeRepairCode,lookup:lookupRepairPart,additional:SfaAdditionalParts.detail,quote:openSfaQuotePreview},maintenanceVisitId);
   // fd: sem renderização especial — conteúdo é gerado pelas funções de fd-render.js
   
 }
@@ -4859,6 +4871,7 @@ function renderVisitHeader(v) {
       <div class="vc-ident"><div class="vc-label">Cliente / visita PLA</div><h2>${escapeHtml(v.cliente || 'Cliente sem nome')}</h2></div>
       <div class="vc-actions"><span class="visit-status-badge vs-${status}">${escapeHtml(visitStatusLabel(status))}</span>
       <button type="button" class="btn btn-ghost btn-sm" id="vc-quote-visit">Orçar peças da visita</button>
+      ${['admin','superadmin'].includes(window.currentRole)?'<button type="button" class="btn btn-ghost btn-sm" id="vc-maintenance">Proposta de manutenção</button>':''}
       ${canEditVisit(v) ? '<button type="button" class="btn btn-ghost btn-sm" id="vc-edit-visit">Editar visita</button>' : ''}</div>
     </div>
     <dl class="vc-grid">
@@ -4874,6 +4887,7 @@ function renderVisitHeader(v) {
   const edit = document.getElementById('vc-edit-visit');
   if (edit) edit.onclick = () => openVisitModal(v.id);
   document.getElementById('vc-quote-visit').onclick = () => openSfaQuotePreview(v.id);
+  const maintenance=document.getElementById('vc-maintenance');if(maintenance)maintenance.onclick=()=>navigate('manutencao',v.id);
 }
 
 function selectVisit(id) {

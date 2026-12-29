@@ -95,6 +95,7 @@ function applyPermissions() {
   const adminElements = [
     document.getElementById("nav-section-admin"),
     document.getElementById("nav-pricing"),
+    document.getElementById("nav-manutencao"),
     document.getElementById("nav-kits"),
     document.getElementById("nav-config")
   ];
@@ -111,7 +112,7 @@ function applyPermissions() {
   }
 
   const currentPage = document.querySelector(".page.active")?.id;
-  if (!canSeeAdmin && (currentPage === "page-kits" || currentPage === "page-config" || currentPage === "page-pricing")) {
+  if (!canSeeAdmin && (currentPage === "page-kits" || currentPage === "page-config" || currentPage === "page-pricing" || currentPage === "page-manutencao")) {
     if (typeof window.navigate === "function") window.navigate("visitas");
   }
 }
@@ -300,6 +301,7 @@ onAuthStateChanged(auth, async (user) => {
   stopRealtime();
 
   if (!user) {
+    window.SfaMaintenance?.reset();
     window.currentUser = null;
     window.currentUserProfile = null;
     window.currentRole = null;
